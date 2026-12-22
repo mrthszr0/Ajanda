@@ -1,0 +1,39 @@
+name: Build Habit3DS v5.0 (.3dsx & .cia)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run C++17 core & storage unit tests
+        run: make test
+
+  build-3ds:
+    needs: host-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Habit3DS.3dsx, Habit3DS.elf & Habit3DS.smdh (devkitARM)
+        uses: devkitpro/action-build@v1
+        with:
+          image: devkitpro/devkitarm:latest
+          script: make -j$(nproc)
+
+      - name: Package Habit3DS.cia
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/build_cia.py
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Habit3DS-v5.0-Final
+          path: |
+            Habit3DS.3dsx
+            Habit3DS.cia
