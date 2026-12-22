@@ -7,8 +7,9 @@ HOST_CXX      ?= g++
 HOST_CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -pedantic -O2 -Isource
 TEST_BIN      := build_host/test_core
 
-ifeq ($(filter test test-clean,$(MAKECMDGOALS)),$(MAKECMDGOALS))
-ifneq ($(MAKECMDGOALS),)
+IS_HOST_TEST := $(if $(MAKECMDGOALS),$(if $(filter-out test test-clean,$(MAKECMDGOALS)),,yes),)
+
+ifeq ($(IS_HOST_TEST),yes)
 
 .PHONY: test test-clean
 
@@ -20,7 +21,6 @@ test:
 test-clean:
 	@rm -rf build_host
 
-endif
 else
 
 ifeq ($(strip $(DEVKITARM)),)
@@ -34,7 +34,6 @@ TARGET          := Habit3DS
 BUILD           := build
 SOURCES         := source source/core source/storage source/input source/ui source/audio
 DATA            := data
-GRAPHICS        := gfx
 INCLUDES        := source include
 ROMFS           := romfs
 
@@ -59,20 +58,16 @@ ifneq ($(BUILD),$(notdir $(CURDIR)))
 export OUTPUT   := $(CURDIR)/$(TARGET)
 export TOPDIR   := $(CURDIR)
 export VPATH    := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir)) \
-                   $(foreach dir,$(DATA),$(CURDIR)/$(dir)) \
-                   $(foreach dir,$(GRAPHICS),$(CURDIR)/$(dir))
+                   $(foreach dir,$(DATA),$(CURDIR)/$(dir))
 export DEPSDIR  := $(CURDIR)/$(BUILD)
 
 CFILES          := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 CPPFILES        := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
 SFILES          := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
-GFXFILES        := $(foreach dir,$(GRAPHICS),$(notdir $(wildcard $(dir)/*.t3s)))
 
 export LD       := $(CXX)
-export OFILES_BIN := $(addsuffix .o,$(subst .,_,$(GFXFILES:.t3s=.t3x)))
 export OFILES_SOURCES := $(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
-export OFILES   := $(OFILES_BIN) $(OFILES_SOURCES)
-export HFILES   := $(addsuffix .h,$(subst .,_,$(GFXFILES:.t3s=.t3x)))
+export OFILES   := $(OFILES_SOURCES) font_atlas_t3x.o
 export INCLUDE  := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
                    $(foreach dir,$(LIBDIRS),-I$(dir)/include) \
                    -I$(CURDIR)/$(BUILD)
@@ -98,7 +93,7 @@ $(BUILD):
 
 clean:
 	@echo clean ...
-	@rm -fr $(BUILD) build_host $(TARGET).3dsx $(OUTPUT).smdh $(TARGET).elf $(TARGET).cia
+	@rm -fr $(BUILD) build_host $(TARGET).3dsx $(OUTPUT).smdh $(TARGET).elf $(TARGET).cia banner.bin
 
 test:
 	@mkdir -p build_host
@@ -113,16 +108,17 @@ else
 DEPENDS := $(OFILES_SOURCES:.o=.d)
 
 $(OUTPUT).3dsx : $(OUTPUT).elf $(_3DSXDEPS)
-$(OFILES_SOURCES) : $(HFILES)
 $(OUTPUT).elf  : $(OFILES)
 
-%.t3x : %.t3s
-	@echo $(notdir $<)
-	@tex3ds -i $< -o $@
+font_atlas.t3x : $(TOPDIR)/gfx/font_atlas.t3s $(TOPDIR)/gfx/font_atlas.png
+	@echo $(notdir $@)
+	@tex3ds -i $(TOPDIR)/gfx/font_atlas.t3s -o $@
 
-%_t3x.o %_t3x.h : %.t3x
-	@echo $(notdir $<)
-	@$(bin2o)
+font_atlas_t3x.o font_atlas_t3x.h : font_atlas.t3x
+	@echo $(notdir $@)
+	@bin2s -a 4 -H font_atlas_t3x.h $< | $(AS) -o font_atlas_t3x.o
+
+font.o : font_atlas_t3x.h
 
 -include $(DEPENDS)
 
